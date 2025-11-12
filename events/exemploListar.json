@@ -1,0 +1,13 @@
+[
+  {
+    "oferta_id": "308a3b87-99a2-4a13-84f6-6b843fa8db1d",
+    "usuario": "user123",
+    "marca": "Samsung",
+    "modelo": "S21",
+    "descricao": "Aparelho em ótimo estado",
+    "cidade": "São Paulo",
+    "marca_normalizada": "samsung",
+    "modelo_normalizado": "s21",
+    "criado_em": "2025-11-11T23:10:00.000Z"
+  }
+]

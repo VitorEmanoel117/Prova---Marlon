@@ -1,0 +1,122 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: "App de Troca de Celulares - Arquitetura Serverless com 3 Lambdas, SQS e DynamoDB"
+
+Globals:
+  Function:
+    Timeout: 10
+    Runtime: python3.11
+
+Resources:
+
+  # -----------------------------
+  # DynamoDB
+  # -----------------------------
+  TabelaOfertas:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: Ofertas
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: oferta_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: oferta_id
+          KeyType: HASH
+
+  # -----------------------------
+  # Fila SQS
+  # -----------------------------
+  FilaOfertas:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: FilaOfertas
+      VisibilityTimeout: 30
+      MessageRetentionPeriod: 86400
+
+  # -----------------------------
+  # Lambda 1 - Criar Oferta
+  # -----------------------------
+  CriarOfertaFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: lambda_criar_oferta
+      Handler: lambda_criar_oferta.lambda_handler
+      CodeUri: src/
+      Environment:
+        Variables:
+          QUEUE_OFERTAS: !Ref FilaOfertas
+      Policies:
+        - SQSSendMessagePolicy:
+            QueueName: !GetAtt FilaOfertas.QueueName
+      Events:
+        ApiCriarOferta:
+          Type: Api
+          Properties:
+            Path: /criar
+            Method: post
+
+  # -----------------------------
+  # Lambda 2 - Processar Oferta (consumidora da SQS)
+  # -----------------------------
+  ProcessarOfertaFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: lambda_processar_oferta
+      Handler: lambda_processar_oferta.lambda_handler
+      CodeUri: src/
+      Environment:
+        Variables:
+          TABELA_OFERTAS: !Ref TabelaOfertas
+      Policies:
+        - AmazonDynamoDBFullAccess
+        - SQSPollerPolicy:
+            QueueName: !GetAtt FilaOfertas.QueueName
+      Events:
+        SQSEvent:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt FilaOfertas.Arn
+            BatchSize: 5
+
+  # -----------------------------
+  # Lambda 3 - Listar Ofertas
+  # -----------------------------
+  ListarOfertasFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: lambda_listar_ofertas
+      Handler: lambda_listar_ofertas.lambda_handler
+      CodeUri: src/
+      Environment:
+        Variables:
+          TABELA_OFERTAS: !Ref TabelaOfertas
+      Policies:
+        - AmazonDynamoDBReadOnlyAccess
+      Events:
+        ApiListarOfertas:
+          Type: Api
+          Properties:
+            Path: /ofertas
+            Method: get
+
+Outputs:
+
+  ApiUrl:
+    Description: Endpoint base da API
+    Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/"
+
+  TabelaOfertasName:
+    Value: !Ref TabelaOfertas
+
+  FilaOfertasURL:
+    Value: !Ref FilaOfertas
+
+  LambdaCriarOfertaName:
+    Value: !Ref CriarOfertaFunction
+
+  LambdaProcessarOfertaName:
+    Value: !Ref ProcessarOfertaFunction
+
+  LambdaListarOfertasName:
+    Value: !Ref ListarOfertasFunction
